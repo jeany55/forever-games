@@ -118,7 +118,8 @@ engine.Games.Register({
   description = L["game_starfall_description"],
   genre = "solo",
   icon = "Interface\\AddOns\\ForeverGames\\Images\\Icons\\starfall",
-  version = 1,
+  -- 2: the wisps up in the sky, not along the bottom
+  version = 2,
   seats = 1,
   howto = {
     { heading = L["howto_goal"], text = L["starfall_howto_goal"] },

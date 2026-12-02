@@ -1,10 +1,10 @@
 --------------------------
 --  Runeweave: what is seen and heard
 --------------------------
--- The board of runes in the middle, the moves left, the level and the ley meter on its left, and
--- the score, the chain and a rival on its right. While the player may move, a rune can be clicked
--- and then one next to it, dragged onto its neighbour, or picked up with the keys and swapped
--- with an arrow. A swap that would line nothing up is shown going there and coming back, and
+-- The board of runes in the middle, the time or the moves left, the level and the ley meter on
+-- its left, and the score, the chain and a rival on its right. While the player may move, a
+-- rune can be clicked and then one next to it, dragged onto its neighbour, or picked up with the
+-- keys and swapped with an arrow. A swap that would line nothing up is shown going there and coming back, and
 -- is never sent. Left alone for a while, the board shows a swap that would do something.
 --
 -- A swap is played out whole by the rules the moment it is made (Board.Play), and what came of
@@ -12,8 +12,11 @@
 -- and made and set off and where every rune fell from. The view plays that back: the two runes
 -- trade places, the lines flare and vanish with a chime a step higher the further down the
 -- chain they came, bolts and novas go off, the runes above fall and new ones drop in, and so
--- on to the end, after which the ley meter surges if it is full. A position that wasn't just
--- played (looking back, or a game loaded again) is drawn as it is.
+-- on to the end, after which the ley meter surges if it is full. Against the clock, the time left
+-- is counted down on the left, the engine's clock (view.clock) running all the while the board is
+-- on screen, the runes falling included; once it has run out, the view says so ("e") as soon as
+-- what is being played back is done. A position that wasn't just played (looking back, or a
+-- game loaded again) is drawn as it is.
 
 local _, private = ...
 private.Runeweave = private.Runeweave or {}
@@ -429,7 +432,7 @@ end
 function View:DrawScore(score)
   self.score:SetText(commas(score))
   local view = self.view
-  local best = view and view.best and view.best("score")
+  local best = view and view.best and view.best(own.RecordKey(self.state))
   self.best:SetText(best and L["runeweave_best"]:format(commas(best)) or "")
   local race = view and view.race
   if not race then
@@ -463,10 +466,45 @@ function View:Draw()
   for square = 1, Board.SQUARES do
     self.powers = self.powers or Kind(state.board[square]) ~= Board.PLAIN
   end
-  self.moves:SetText(state.moves)
+  self.shownLeft = nil
+  self:DrawLeft(state.moves, state.seconds)
   self:DrawLey(state.ley, state.level)
   self:DrawScore(state.score)
   self:DrawMarks()
+end
+
+--- Whether the game is against the clock
+function View:Timed()
+  return self.state.mode == "timed"
+end
+
+--- How many seconds are left against the clock, out of so many allowed
+--- @param seconds integer
+--- @return number
+function View:Left(seconds)
+  local view = self.view
+  return seconds - (view and view.clock and view.clock() or 0)
+end
+
+--- The moves left, or the time left out of so many seconds
+--- @param moves integer?
+--- @param seconds integer?
+function View:DrawLeft(moves, seconds)
+  self.shownSeconds = seconds
+  if not self:Timed() then
+    self.movesTitle:SetText(L["runeweave_moves"])
+    self.moves:SetText(moves or "")
+    self.moves:SetTextColor(unpack(GOLD))
+    return
+  end
+  self.movesTitle:SetText(L["runeweave_time"])
+  local left = self.state.over and 0 or max(0, self:Left(seconds))
+  local shown = math.ceil(left)
+  if shown ~= self.shownLeft then
+    self.shownLeft = shown
+    self.moves:SetText(engine.Widgets.Time(shown))
+    self.moves:SetTextColor(unpack(shown <= 10 and not self.state.over and engine.Widgets.RED or GOLD))
+  end
 end
 
 --- The rune picked up, the keys' cursor and the swap suggested
@@ -508,6 +546,7 @@ end
 function View:CanMove()
   local view = self.view
   return view ~= nil and view.canMove and view.live and not self.anim and not self.bad and not self.state.over
+    and not (self:Timed() and self:Left(self.state.seconds) <= 0)
 end
 
 --- Something done by the player: the suggestion goes, and the clock towards the next starts again
@@ -766,7 +805,12 @@ function View:StartPlay(made)
   }
   self.selected = nil
   self.press = nil
-  self.moves:SetText(state.moves - surged * own.SURGE_MOVES)
+  if self:Timed() then
+    self.shownLeft = nil
+    self:DrawLeft(nil, state.seconds - surged * own.SURGE_SECONDS)
+  else
+    self:DrawLeft(state.moves - surged * own.SURGE_MOVES)
+  end
   self:DrawScore(self.anim.score)
   self:DrawLey(self.anim.ley, self.anim.level)
   self.movePoints:SetText("")
@@ -955,8 +999,9 @@ function View:Done()
   self.movePoints:SetText(made.points > 0 and ("+" .. commas(made.points)) or "")
   if (made.surges or 0) > 0 then
     play("surge")
-    local extra = made.surges * own.SURGE_MOVES
-    self.effects:Float(L["runeweave_surge"]:format(extra), (PANEL / 2) * self.scale, 80 * self.scale, { size = max(10, floor(16 * self.scale)), color = LEY })
+    local timed = self:Timed()
+    local extra = made.surges * (timed and own.SURGE_SECONDS or own.SURGE_MOVES)
+    self.effects:Float(L[timed and "runeweave_surge_timed" or "runeweave_surge"]:format(extra), (PANEL / 2) * self.scale, 80 * self.scale, { size = max(10, floor(16 * self.scale)), color = LEY })
     self.effects:Float(L["runeweave_level_up"]:format(state.level), (PANEL + BOARD / 2) * self.scale, (MARGIN + BOARD / 2) * self.scale, { size = max(14, floor(30 * self.scale)), color = LEY })
     self.effects:Flash({ 0.3, 0.7, 1 }, 0.4)
     -- The meter empties down to what was left over
@@ -987,12 +1032,12 @@ function View:Ended(now)
   end
   if now then
     play("over")
-    local _, set = self.view.best and self.view.best("score")
+    local _, set = self.view.best and self.view.best(own.RecordKey(state))
     if set then
       self.effects:Confetti()
     end
   end
-  self.effects:Banner(L["runeweave_over"], L["runeweave_over_text"]:format(commas(state.score), state.level), { instant = not now, delay = now and 0.4 or nil })
+  self.effects:Banner(L[self:Timed() and "runeweave_over_timed" or "runeweave_over"], L["runeweave_over_text"]:format(commas(state.score), state.level), { instant = not now, delay = now and 0.4 or nil })
 end
 
 -----------------------------
@@ -1050,6 +1095,10 @@ function View:OnFrame(elapsed)
       self:DrawBoard(self.state.board)
     end
   end
+  if self:Timed() and not self.state.over then
+    self:DrawLeft(nil, self.shownSeconds or self.state.seconds)
+    self:TimeUp()
+  end
   self:DrawEffects(elapsed)
   local pulse = 0.55 + 0.45 * sin(self.clock * 4)
   for _, hint in ipairs(self.hints) do
@@ -1057,6 +1106,20 @@ function View:OnFrame(elapsed)
   end
   self.picked:SetAlpha(0.7 + 0.3 * sin(self.clock * 6))
   self.leyGlow:SetAlpha(0.6 + 0.4 * sin(self.clock * 2.5))
+end
+
+--- Against the clock: once the time is up, and nothing is being played back, the game is over
+function View:TimeUp()
+  local view = self.view
+  if self.anim or self.bad or self.sentTimeUp or not (view and view.live and view.canMove) then
+    return
+  end
+  if self:Left(self.state.seconds) <= 0 then
+    self.sentTimeUp = true
+    self.selected, self.press, self.hint = nil, nil, nil
+    self:DrawMarks()
+    view.submit(own.TIME_UP)
+  end
 end
 
 function View:Busy()
@@ -1086,9 +1149,14 @@ function View:Update(view)
   self.effectsLive = {}
   self.effects:Clear()
   self.selected = nil
+  self.sentTimeUp = nil
+  self.shownLeft = nil
   -- The rules' own table is the engine's: the view keeps a copy
   self.state = engine.Tables.Copy(state)
-  if played and played.steps and played.start then
+  if played and played.timeUp then
+    self:Draw()
+    self:Ended(true)
+  elseif played and played.steps and played.start then
     if view.sample and view.live then
       view.sample(state.swaps .. "=" .. state.score)
     end

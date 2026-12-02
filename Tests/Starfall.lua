@@ -37,6 +37,16 @@ return function(tests, loadEngine, helpers)
           assert(stone.y > Board.LAUNCH_Y + 60, label .. ": a stone in front of the crescent")
         end
         equal(2, kinds.wisp, label .. ": wisps")
+        -- One either side, up in the sky rather than along the bottom, where the star that flies
+        -- off one would have nothing below it to light
+        local left = 0
+        for _, stone in ipairs(stones) do
+          if stone.kind == "wisp" then
+            assert(stone.y <= 290, label .. ": a wisp down at " .. stone.y)
+            left = left + (stone.x < Board.SKY_WIDTH / 2 and 1 or 0)
+          end
+        end
+        equal(1, left, label .. ": a wisp either side")
         local stars = 0
         for _, group in ipairs(groups) do
           stars = stars + #group.stars

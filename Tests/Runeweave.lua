@@ -13,10 +13,10 @@ return function(tests, loadEngine, helpers)
     return private.Runeweave, private.Games.Get("runeweave"), private
   end
 
-  --- A game from a seed
-  local function game(seed)
+  --- A game from a seed, against the clock unless the rules say otherwise
+  local function game(seed, rules)
     local own, definition, private = runeweave()
-    return definition.newState(1, private.Random.New(seed), {}), own, definition, private
+    return definition.newState(1, private.Random.New(seed), rules or {}), own, definition, private
   end
 
   --- A board with no line on it and none to be made by a swap, the schools 3 to 6 in squares of
@@ -243,7 +243,7 @@ return function(tests, loadEngine, helpers)
   end
 
   function tests.RuneweaveSurgesWhenTheLeyMeterFills()
-    local state, own, definition, private = game(4)
+    local state, own, definition, private = game(4, { mode = "moves" })
     state.ley = own.Need(1) - 1
     local moves = state.moves
     local play = definition.apply(state, 1, definition.moves(state, 1)[1], private.Random.New(1))
@@ -260,7 +260,7 @@ return function(tests, loadEngine, helpers)
   end
 
   function tests.RuneweaveEndsWhenTheMovesRunOut()
-    local state, _, definition, private = game(6)
+    local state, _, definition, private = game(6, { mode = "moves" })
     state.moves = 1
     equal(nil, definition.result(state))
     definition.apply(state, 1, definition.moves(state, 1)[1], private.Random.New(1))
@@ -372,12 +372,98 @@ return function(tests, loadEngine, helpers)
     equal(2, #match.log, "the next swap")
   end
 
+  function tests.RuneweaveIsPlayedAgainstTheClockOrForMoves()
+    local _, definition, private = runeweave()
+    local timed = definition.newState(1, private.Random.New(4), { mode = "timed" })
+    equal(nil, timed.moves, "no moves to count against the clock")
+    equal(90, timed.seconds)
+    local list = definition.moves(timed, 1)
+    equal("e", list[#list], "the time can be up")
+    equal(true, (definition.validate(timed, 1, "e")))
+    -- A surge gives seconds, not moves, and no number of swaps ends it
+    local own = private.Runeweave
+    timed.ley = own.Need(1) - 1
+    for _ = 1, 40 do
+      definition.apply(timed, 1, definition.moves(timed, 1)[1], private.Random.New(1))
+    end
+    equal(false, timed.over, "swaps don't end a game against the clock")
+    assert(timed.seconds > 90, "surges add seconds: " .. timed.seconds)
+    equal(nil, timed.moves)
+    definition.apply(timed, 1, "e", private.Random.New(1))
+    equal(true, timed.over, "the time is up")
+    equal("runeweave_time", definition.result(timed).detail)
+    equal("timed", definition.record(timed)[1].key, "its best kept apart from the moves'")
+
+    local counted = definition.newState(1, private.Random.New(4), { mode = "moves" })
+    equal(20, counted.moves)
+    equal(nil, counted.seconds)
+    equal(false, (definition.validate(counted, 1, "e")), "no clock to run out")
+    for _, move in ipairs(definition.moves(counted, 1)) do
+      assert(move ~= "e", "nor is it offered")
+    end
+    counted.over = true
+    equal("score", definition.record(counted)[1].key, "the best kept as it always was")
+  end
+
+  function tests.RuneweaveRunesFallInLuckyAndCharged()
+    local own, _, private = runeweave()
+    local Board = own.Board
+    -- Played a few hundred swaps, the runes falling in make chains and runes of power more than
+    -- chance alone would: some come in charged, or as novas
+    local random, pick = private.Random.New(11), private.Random.New(12)
+    local board = Board.Make(random)
+    local deep, gifts, plays = 0, 0, 300
+    for _ = 1, plays do
+      local list = Board.Moves(board)
+      local a, b = Board.Swap(list[pick:Roll(#list)])
+      local play = Board.Play(board, a, b, 1, random)
+      deep = deep + (#play.steps >= 2 and 1 or 0)
+      for _, step in ipairs(play.steps) do
+        for square = 1, Board.SQUARES do
+          if step.from[square] < 0 and Board.Kind(step.after[square]) ~= Board.PLAIN then
+            gifts = gifts + 1
+          end
+        end
+      end
+    end
+    assert(deep / plays > 0.4, "a chain after most swaps or near it: " .. deep .. " of " .. plays)
+    assert(gifts > 10, "runes of power falling in: " .. gifts)
+  end
+
+  function tests.RuneweaveRunsOutOfTimeOnScreenAndOnlyThere()
+    local world = World.New()
+    world.seed = 2
+    local player = world:AddPlayer("Alice-Realm")
+    local MainFrame = openWindow(player)
+    local match = assert(player.session:Invite({}, "runeweave"))
+    MainFrame.Open(match.id)
+    settle(40)
+    equal(0, #match.log, "nothing said yet")
+    -- The window closed, the clock stops
+    MainFrame.Hide()
+    settle(80)
+    equal(0, #match.log, "not while it is closed")
+    MainFrame.Open(match.id)
+    settle(45)
+    equal(0, #match.log, "the time closed doesn't count")
+    Client.sounds = {}
+    settle(7)
+    equal(1, #match.log, "the time is up")
+    equal("e", match.log[1])
+    equal(true, player.private.Match.State(match).over)
+    local heard = {}
+    for _, sound in ipairs(Client.sounds) do
+      heard[sound] = true
+    end
+    equal(true, heard.over, "and the game over said")
+  end
+
   function tests.RuneweaveIsPlayedToTheEndOnScreen()
     local world = World.New()
     world.seed = 3
     local player = world:AddPlayer("Alice-Realm")
     local MainFrame = openWindow(player)
-    local match = assert(player.session:Invite({}, "runeweave"))
+    local match = assert(player.session:Invite({}, "runeweave", { options = { mode = "moves" } }))
     MainFrame.Open(match.id)
     settle(0.1)
     local Board = player.private.Runeweave.Board

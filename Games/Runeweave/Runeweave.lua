@@ -5,13 +5,17 @@
 -- other to line up three or more of a school, and they are cleared, the runes above fall into
 -- their place and new ones come in from the top. Lines of four, five and lines that cross make
 -- runes of power. Every rune cleared fills the ley meter, and each time it is full the weave
--- surges: three more moves, and every point after it is worth one more time as much. The game
--- is over when the moves run out. Every board is laid out from the match's chance (Board.lua),
+-- surges: more time or more moves, and every point after it is worth one more time as much. It
+-- is played two ways (MODES): against the clock, which is over when the time runs out, or for a
+-- number of moves, over when they do. Every board is laid out from the match's chance (Board.lua),
 -- so a race or the day's challenge gives everyone the same board and the same runes falling.
 --
 -- A move is a swap: "s", the square counted from 0 along the rows from the top left, and "r"
 -- for the rune to its right or "d" for the one below it. The rules play the swap out to the
 -- end, and the event it leaves behind is every step of it, for the view to play back (View.lua).
+-- "e" says the time is up, in a game against the clock. The clock is the engine's (`clock`),
+-- which runs for as long as the board is on screen, the runes falling included, and stops only
+-- when it isn't: the view sends "e" once it passes the time the state allows.
 --
 -- Shown to the players as Match Three (L["game_runeweave"]). Its id, which matches are kept under,
 -- is "runeweave", so that what it is called can change without losing anyone's games. Its
@@ -25,15 +29,29 @@ local engine = private
 local L = engine.L
 local Board = own.Board
 
+-- The two ways it is played: against the clock, or for so many moves
+local MODES = { "timed", "moves" }
 -- Moves to begin with, and how many more each surge gives
 local MOVES = 20
 local SURGE_MOVES = 3
+-- Seconds to begin with against the clock, and how many more each surge gives
+local SECONDS = 90
+local SURGE_SECONDS = 10
+local TIME_UP = "e"
 -- Runes the ley meter takes to fill at the first level, and how many more at each one after
 local LEY, LEY_MORE = 25, 10
 -- The most points kept
 local MOST = 99999999
 
 own.MOVES, own.SURGE_MOVES = MOVES, SURGE_MOVES
+own.SECONDS, own.SURGE_SECONDS, own.TIME_UP = SECONDS, SURGE_SECONDS, TIME_UP
+
+--- The best kept for a way of playing it: "score" for moves, as it was before there was a clock
+--- @param state { mode: string? }
+--- @return string
+function own.RecordKey(state)
+  return state.mode == "timed" and "timed" or "score"
+end
 
 --- How many runes fill the ley meter at a level
 --- @param level integer
@@ -44,7 +62,9 @@ end
 
 --- @class RuneweaveState
 --- @field board integer[] Board.Value of every square
---- @field moves integer Left to make
+--- @field mode string "timed" or "moves"
+--- @field moves integer? Left to make, for moves
+--- @field seconds integer? How long the clock may run before the time is up, surges and all
 --- @field swaps integer Made so far
 --- @field score integer
 --- @field level integer What points are multiplied by
@@ -52,10 +72,13 @@ end
 --- @field over boolean
 
 --- @return RuneweaveState
-local function newState(_, random)
+local function newState(_, random, rules)
+  local mode = rules and rules.mode or MODES[1]
   return {
+    mode = mode,
     board = Board.Make(random),
-    moves = MOVES,
+    moves = mode == "moves" and MOVES or nil,
+    seconds = mode == "timed" and SECONDS or nil,
     swaps = 0,
     score = 0,
     level = 1,
@@ -68,6 +91,12 @@ local function validate(state, seat, move)
   if seat ~= 1 then
     return false, "not_your_turn"
   end
+  if move == TIME_UP then
+    if state.over or state.mode ~= "timed" then
+      return false, "invalid_move"
+    end
+    return true
+  end
   local a, b = Board.Swap(move)
   if state.over or not a or not Board.Works(state.board, a, b) then
     return false, "invalid_move"
@@ -77,10 +106,16 @@ end
 
 --- @param state RuneweaveState
 local function apply(state, _, move, random)
+  if move == TIME_UP then
+    state.over = true
+    return { timeUp = true }
+  end
   local a, b = Board.Swap(move)
   local play = Board.Play(state.board, a, b, state.level, random)
   state.swaps = state.swaps + 1
-  state.moves = state.moves - 1
+  if state.moves then
+    state.moves = state.moves - 1
+  end
   state.score = math.min(MOST, state.score + play.points)
   -- The ley meter fills with every rune cleared, and surges as often as it is full
   play.level, play.ley = state.level, state.ley
@@ -89,10 +124,14 @@ local function apply(state, _, move, random)
   while state.ley >= own.Need(state.level) do
     state.ley = state.ley - own.Need(state.level)
     state.level = state.level + 1
-    state.moves = state.moves + SURGE_MOVES
+    if state.moves then
+      state.moves = state.moves + SURGE_MOVES
+    else
+      state.seconds = state.seconds + SURGE_SECONDS
+    end
     play.surges = play.surges + 1
   end
-  if state.moves <= 0 then
+  if state.moves and state.moves <= 0 then
     state.over = true
   end
   return play
@@ -104,17 +143,46 @@ engine.Games.Register({
   description = L["game_runeweave_description"],
   genre = "solo",
   icon = "Interface\\AddOns\\ForeverGames\\Images\\Icons\\runeweave",
-  version = 1,
+  -- 2: the clock, and luckier runes falling in
+  version = 2,
   seats = 1,
+  options = {
+    {
+      id = "mode",
+      name = L["runeweave_option_mode"],
+      description = L["runeweave_option_mode_tip"],
+      choices = MODES,
+      default = MODES[1],
+      label = function(value)
+        return L["runeweave_mode_" .. value]
+      end,
+    },
+  },
   howto = {
-    { heading = L["howto_goal"], text = L["runeweave_howto_goal"] },
+    {
+      heading = L["howto_goal"],
+      text = function(rules)
+        return L["runeweave_howto_goal_" .. rules.mode]
+      end,
+    },
     { heading = L["howto_controls"], text = L["runeweave_howto_controls"] },
     { heading = L["runeweave_howto_power"], text = L["runeweave_howto_power_text"] },
     { heading = L["howto_scoring"], text = L["runeweave_howto_scoring"] },
-    { heading = L["runeweave_howto_surge"], text = L["runeweave_howto_surge_text"] },
-    { heading = L["howto_end"], text = L["runeweave_howto_end"] },
+    {
+      heading = L["runeweave_howto_surge"],
+      text = function(rules)
+        return L["runeweave_howto_surge_" .. rules.mode]:format(rules.mode == "timed" and SURGE_SECONDS or SURGE_MOVES)
+      end,
+    },
+    {
+      heading = L["howto_end"],
+      text = function(rules)
+        return L["runeweave_howto_end_" .. rules.mode]
+      end,
+    },
   },
-  clock = "move",
+  -- From when the board is first on screen, so that it can't be studied before the clock starts
+  clock = "open",
   newState = newState,
   turn = function()
     return 1
@@ -125,30 +193,42 @@ engine.Games.Register({
     if state.over then
       return {}
     end
-    return Board.Moves(state.board)
+    local list = Board.Moves(state.board)
+    if state.mode == "timed" then
+      list[#list + 1] = TIME_UP
+    end
+    return list
   end,
   result = function(state)
-    return state.over and { winner = 1, detail = "runeweave_out" } or nil
+    if not state.over then
+      return nil
+    end
+    return { winner = 1, detail = state.mode == "timed" and "runeweave_time" or "runeweave_out" }
   end,
   progress = function(state)
     if state.over then
       return L["runeweave_progress_over"]:format(own.commas(state.score), state.level)
+    elseif state.mode == "timed" then
+      return L["runeweave_progress_timed"]:format(own.commas(state.score), state.level)
     end
     return L["runeweave_progress"]:format(own.commas(state.score), state.moves)
   end,
   record = function(state)
     if state.over then
-      return { { key = "score", value = state.score } }
+      return { { key = own.RecordKey(state), value = state.score } }
     end
     return nil
   end,
   -- Raced for points, on the same board, and the rival's score after each move shown as it goes
-  raceFor = { key = "score", show = function(value)
-    return L["runeweave_points"]:format(own.commas(value))
-  end },
+  raceFor = function(rules)
+    return { key = own.RecordKey(rules), show = function(value)
+      return L["runeweave_points"]:format(own.commas(value))
+    end }
+  end,
   ghost = { marks = true },
-  -- The day's board, the same for the whole guild
+  -- The day's board, the same for the whole guild, against the clock
   daily = {
+    rules = { mode = "timed" },
     score = function(state)
       return state.score
     end,

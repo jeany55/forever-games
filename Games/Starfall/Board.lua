@@ -43,6 +43,9 @@ local STONE_RADIUS = 8
 local SPACING = 21
 -- Where stones may be laid: clear of the walls, of the crescent and of the bottom
 local FIELD_LEFT, FIELD_RIGHT, FIELD_TOP, FIELD_BOTTOM = 24, 616, 104, 444
+-- Where in the sky a wisp may be: below the first rows, and well above the bottom, so that the
+-- star that flies off it has the sky below it to fall through
+local WISP_TOP, WISP_BOTTOM = 150, 290
 -- The Moonwell, how wide it is and the places along the bottom it can be
 local WELL_WIDTH = 96
 local WELL_PLACES = 9
@@ -457,21 +460,26 @@ function Board.Make(random, pattern)
     end
     made[index] = { name = names[index], stars = members, lines = joins(stones, members), woken = false }
   end
-  -- Two wisps among the moonstones left, apart from each other
-  local wisps = 0
-  for _ = 1, 40 do
-    if wisps == 2 then
-      break
+  -- Two wisps among the moonstones left, one either side, high enough in the sky that the star
+  -- that splits off one has stones below it to light. A side with no moonstone that high takes
+  -- the highest it has
+  for _, left in ipairs(random:Roll(2) == 1 and { true, false } or { false, true }) do
+    local near, highest = {}, nil
+    for index, stone in ipairs(stones) do
+      if stone.kind == "stone" and (stone.x < SKY_WIDTH / 2) == left and stone.y >= WISP_TOP then
+        if stone.y <= WISP_BOTTOM then
+          near[#near + 1] = index
+        end
+        if not highest or stone.y < stones[highest].y then
+          highest = index
+        end
+      end
     end
-    local index = random:Roll(#stones)
-    local stone = stones[index]
-    if stone.kind == "stone" and stone.y > 160 and (wisps == 0 or stone.x < SKY_WIDTH / 2 ~= (made.wispLeft or false)) then
-      stone.kind = "wisp"
-      made.wispLeft = stone.x < SKY_WIDTH / 2
-      wisps = wisps + 1
+    local chosen = #near > 0 and near[random:Roll(#near)] or highest
+    if chosen then
+      stones[chosen].kind = "wisp"
     end
   end
-  made.wispLeft = nil
   return stones, made, pattern
 end
 

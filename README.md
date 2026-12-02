@@ -126,7 +126,7 @@ differ, the challenge tells you.
 | <img src=".github/readme/icons/warcraftstein.png" width="32"> | Warcraftstein 3D | Yes | Yes | Fight through the Scarlet Monastery in first person, as your own class. |
 | <img src=".github/readme/icons/freedoom.png" width="32"> | Freedoom | | Yes | The free version of Doom, drawn inside WoW. Race the ghost of your best run. |
 | <img src=".github/readme/icons/pinball.png" width="32"> | Pinball: Moonglade | | Yes | A pinball machine with a ramp onto a winding wire, a corkscrew and two class spells. Three balls for your best score. |
-| <img src=".github/readme/icons/runeweave.png" width="32"> | Match Three | Yes | Yes | Swap runes of the six schools of magic to line up three or more. Make runes of power and make your moves last. |
+| <img src=".github/readme/icons/runeweave.png" width="32"> | Match Three | Yes | Yes | Swap runes of the six schools of magic to line up three or more. Make runes of power and beat the clock, or play for moves. |
 | <img src=".github/readme/icons/starfall.png" width="32"> | Peg Shooter | Yes | Yes | Fire falling stars into a sky of moonstones and light every constellation before they run out. A new sky every game. |
 | <img src=".github/readme/icons/fourtiles.png" width="32"> | Fourtiles | Yes | | A word puzzle. A friend can join in and solve it with you, no turns. |
 | <img src=".github/readme/icons/wordle.png" width="32"> | Wordle | Yes | Yes | Find the hidden word in six guesses. 4 to 7 letters, everyday words or Azeroth's. |
@@ -563,12 +563,15 @@ unless the game says otherwise.
   down. Click one and then the other, drag one onto its neighbour, or use the arrow keys and
   Space. Only a swap that lines something up can be made.
 - Lines are cleared, the runes above fall and new ones drop in. Runes that line up as they fall
-  are cleared too, for twice the points, then three times, and so on down the chain.
+  are cleared too, for twice the points, then three times, and so on down the chain. Now and
+  then a new rune falls in already charged, or as a nova.
 - Four in a line make a charged rune that clears its row or column when it goes. Lines that cross
   make a nova that clears everything within two steps of it. Five in a line make a prism. Swap it
   with any rune to clear every rune of that school.
+- Played against the clock (90 seconds) or for moves (20). The clock runs while runes fall and
+  stops only when the window is closed.
 - Every rune cleared fills the ley meter. When it is full you go up a level, which multiplies
-  your points, and get 3 more moves. You start with 20 moves.
+  your points, and get 10 more seconds, or 3 more moves.
 - Every game is a new board. Race a friend on the same board, or play the day's board with your
   guild.
 
@@ -582,7 +585,7 @@ unless the game says otherwise.
   the first stone it touches.
 - Every stone a star touches lights up with a chime, a note higher for each, and vanishes once
   the shot is over. Light every gold star of every constellation to win the night.
-- Green wisps fly off as a second falling star. Every five stones in one shot add one to its
+- Green wisps, up in the sky, fly off as a second falling star. Every five stones in one shot add one to its
   multiplier, and finishing a constellation wakes it for a big bonus.
 - The Moonwell at the bottom moves after every shot. A star that falls into it is given back.
 - Every game is a new sky, laid out from one of eight patterns. Stars you didn't need are worth

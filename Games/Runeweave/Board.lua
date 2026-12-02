@@ -45,6 +45,9 @@ local NOVA_REACH = 2
 -- Points: a line of n is worth LINE * (n - 2), every rune cleared by a power POWER, and the lot
 -- times how deep in the cascade it came and the level
 local LINE, POWER = 50, 20
+-- New runes falling in: one in LUCKY takes the school of a rune it lands next to, one in GIFT
+-- comes in as a rune of power, and one gift in GIFT_NOVA of those is a nova rather than charged
+local LUCKY, GIFT, GIFT_NOVA = 4, 50, 4
 -- How many times a board is shuffled looking for one with a move and no line, before a new one is laid
 local SHUFFLES = 200
 
@@ -465,6 +468,33 @@ local function commonest(board, cleared)
   return best or 1
 end
 
+--- A rune coming in from the top to fill a gap. Most are of any school, by chance, but now and
+--- then one takes after the rune it lands on or the one beside it, which lines runes up as they
+--- fall more often than chance alone would (LUCKY), and once in a while one comes in charged, or
+--- even as a nova (GIFT, GIFT_NOVA): the chains a player hopes for after a swap
+--- @param board integer[] With the runes under it and to its left in place already
+--- @param row integer
+--- @param column integer
+--- @param random Random
+--- @return integer
+local function newRune(board, row, column, random)
+  local school = random:Roll(SCHOOLS)
+  if random:Roll(LUCKY) == 1 then
+    local below, left = Square(row + 1, column), Square(row, column - 1)
+    local near = random:Roll(2) == 1 and below or left
+    near = near or below or left
+    local there = near and School(board[near]) or 0
+    if there > 0 then
+      school = there
+    end
+  end
+  if random:Roll(GIFT) == 1 then
+    local kind = random:Roll(GIFT_NOVA) == 1 and NOVA or (random:Roll(2) == 1 and ROW or COLUMN)
+    return Value(school, kind)
+  end
+  return school
+end
+
 --- @class RuneweaveBolt
 --- @field square integer Where the rune of power was
 --- @field kind integer What it was
@@ -576,7 +606,7 @@ local function step(board, groups, starts, cascade, level, random)
     local empty = to + 1
     for row = to, 0, -1 do
       local square = Square(row, column)
-      board[square] = random:Roll(SCHOOLS)
+      board[square] = newRune(board, row, column, random)
       from[square] = row - empty
     end
   end
