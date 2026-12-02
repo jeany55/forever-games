@@ -568,10 +568,10 @@ unless the game says otherwise.
 - Four in a line make a charged rune that clears its row or column when it goes. Lines that cross
   make a nova that clears everything within two steps of it. Five in a line make a prism. Swap it
   with any rune to clear every rune of that school.
-- Played against the clock (90 seconds) or for moves (20). The clock runs while runes fall and
-  stops only when the window is closed.
+- Played against the clock, for 3 to 20 minutes, or for moves (20). The clock runs while runes
+  fall and stops only when the window is closed.
 - Every rune cleared fills the ley meter. When it is full you go up a level, which multiplies
-  your points, and get 10 more seconds, or 3 more moves.
+  your points, and in a game for moves you get 3 more moves.
 - Every game is a new board. Race a friend on the same board, or play the day's board with your
   guild.
 

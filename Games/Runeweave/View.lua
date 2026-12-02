@@ -807,7 +807,7 @@ function View:StartPlay(made)
   self.press = nil
   if self:Timed() then
     self.shownLeft = nil
-    self:DrawLeft(nil, state.seconds - surged * own.SURGE_SECONDS)
+    self:DrawLeft(nil, state.seconds)
   else
     self:DrawLeft(state.moves - surged * own.SURGE_MOVES)
   end
@@ -999,9 +999,8 @@ function View:Done()
   self.movePoints:SetText(made.points > 0 and ("+" .. commas(made.points)) or "")
   if (made.surges or 0) > 0 then
     play("surge")
-    local timed = self:Timed()
-    local extra = made.surges * (timed and own.SURGE_SECONDS or own.SURGE_MOVES)
-    self.effects:Float(L[timed and "runeweave_surge_timed" or "runeweave_surge"]:format(extra), (PANEL / 2) * self.scale, 80 * self.scale, { size = max(10, floor(16 * self.scale)), color = LEY })
+    local text = self:Timed() and L["runeweave_surge_timed"] or L["runeweave_surge"]:format(made.surges * own.SURGE_MOVES)
+    self.effects:Float(text, (PANEL / 2) * self.scale, 80 * self.scale, { size = max(10, floor(16 * self.scale)), color = LEY })
     self.effects:Float(L["runeweave_level_up"]:format(state.level), (PANEL + BOARD / 2) * self.scale, (MARGIN + BOARD / 2) * self.scale, { size = max(14, floor(30 * self.scale)), color = LEY })
     self.effects:Flash({ 0.3, 0.7, 1 }, 0.4)
     -- The meter empties down to what was left over

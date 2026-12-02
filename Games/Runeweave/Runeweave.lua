@@ -5,9 +5,9 @@
 -- other to line up three or more of a school, and they are cleared, the runes above fall into
 -- their place and new ones come in from the top. Lines of four, five and lines that cross make
 -- runes of power. Every rune cleared fills the ley meter, and each time it is full the weave
--- surges: more time or more moves, and every point after it is worth one more time as much. It
--- is played two ways (MODES): against the clock, which is over when the time runs out, or for a
--- number of moves, over when they do. Every board is laid out from the match's chance (Board.lua),
+-- surges: every point after it is worth one more time as much, and in a game for moves there
+-- are more of them. It is played two ways (MODES): against the clock, for as many minutes as the
+-- player chose (LENGTHS) however the levels go, or for a number of moves, over when they run out. Every board is laid out from the match's chance (Board.lua),
 -- so a race or the day's challenge gives everyone the same board and the same runes falling.
 --
 -- A move is a swap: "s", the square counted from 0 along the rows from the top left, and "r"
@@ -34,9 +34,9 @@ local MODES = { "timed", "moves" }
 -- Moves to begin with, and how many more each surge gives
 local MOVES = 20
 local SURGE_MOVES = 3
--- Seconds to begin with against the clock, and how many more each surge gives
-local SECONDS = 90
-local SURGE_SECONDS = 10
+-- How many minutes a game against the clock can be, and how long the day's is
+local LENGTHS = { 3, 5, 10, 15, 20 }
+local DAILY_MINUTES = 5
 local TIME_UP = "e"
 -- Runes the ley meter takes to fill at the first level, and how many more at each one after
 local LEY, LEY_MORE = 25, 10
@@ -44,13 +44,14 @@ local LEY, LEY_MORE = 25, 10
 local MOST = 99999999
 
 own.MOVES, own.SURGE_MOVES = MOVES, SURGE_MOVES
-own.SECONDS, own.SURGE_SECONDS, own.TIME_UP = SECONDS, SURGE_SECONDS, TIME_UP
+own.LENGTHS, own.TIME_UP = LENGTHS, TIME_UP
 
---- The best kept for a way of playing it: "score" for moves, as it was before there was a clock
---- @param state { mode: string? }
+--- The best kept for a way of playing it: "score" for moves, as it was before there was a clock,
+--- and one for every length of game against it
+--- @param state { mode: string?, minutes: integer? }
 --- @return string
 function own.RecordKey(state)
-  return state.mode == "timed" and "timed" or "score"
+  return state.mode == "timed" and ("timed" .. (state.minutes or DAILY_MINUTES)) or "score"
 end
 
 --- How many runes fill the ley meter at a level
@@ -64,7 +65,8 @@ end
 --- @field board integer[] Board.Value of every square
 --- @field mode string "timed" or "moves"
 --- @field moves integer? Left to make, for moves
---- @field seconds integer? How long the clock may run before the time is up, surges and all
+--- @field minutes integer? How long a game against the clock is
+--- @field seconds integer? The same in seconds: how long the clock may run before the time is up
 --- @field swaps integer Made so far
 --- @field score integer
 --- @field level integer What points are multiplied by
@@ -74,11 +76,13 @@ end
 --- @return RuneweaveState
 local function newState(_, random, rules)
   local mode = rules and rules.mode or MODES[1]
+  local minutes = mode == "timed" and (rules and rules.minutes or DAILY_MINUTES) or nil
   return {
     mode = mode,
     board = Board.Make(random),
     moves = mode == "moves" and MOVES or nil,
-    seconds = mode == "timed" and SECONDS or nil,
+    minutes = minutes,
+    seconds = minutes and minutes * 60 or nil,
     swaps = 0,
     score = 0,
     level = 1,
@@ -126,8 +130,6 @@ local function apply(state, _, move, random)
     state.level = state.level + 1
     if state.moves then
       state.moves = state.moves + SURGE_MOVES
-    else
-      state.seconds = state.seconds + SURGE_SECONDS
     end
     play.surges = play.surges + 1
   end
@@ -143,8 +145,9 @@ engine.Games.Register({
   description = L["game_runeweave_description"],
   genre = "solo",
   icon = "Interface\\AddOns\\ForeverGames\\Images\\Icons\\runeweave",
-  -- 2: the clock, and luckier runes falling in
-  version = 2,
+  -- 2: the clock, and luckier runes falling in. 3: the clock as long as the player likes, and
+  -- the same however the levels go
+  version = 3,
   seats = 1,
   options = {
     {
@@ -157,12 +160,28 @@ engine.Games.Register({
         return L["runeweave_mode_" .. value]
       end,
     },
+    {
+      id = "minutes",
+      name = L["runeweave_option_minutes"],
+      description = L["runeweave_option_minutes_tip"],
+      choices = LENGTHS,
+      default = DAILY_MINUTES,
+      label = function(value)
+        return L["runeweave_option_minutes_label"]:format(value)
+      end,
+      when = function(rules)
+        return rules.mode == "timed"
+      end,
+    },
   },
   howto = {
     {
       heading = L["howto_goal"],
       text = function(rules)
-        return L["runeweave_howto_goal_" .. rules.mode]
+        if rules.mode == "timed" then
+          return L["runeweave_howto_goal_timed"]:format(rules.minutes)
+        end
+        return L["runeweave_howto_goal_moves"]
       end,
     },
     { heading = L["howto_controls"], text = L["runeweave_howto_controls"] },
@@ -171,7 +190,10 @@ engine.Games.Register({
     {
       heading = L["runeweave_howto_surge"],
       text = function(rules)
-        return L["runeweave_howto_surge_" .. rules.mode]:format(rules.mode == "timed" and SURGE_SECONDS or SURGE_MOVES)
+        if rules.mode == "timed" then
+          return L["runeweave_howto_surge_timed"]
+        end
+        return L["runeweave_howto_surge_moves"]:format(SURGE_MOVES)
       end,
     },
     {
@@ -228,7 +250,7 @@ engine.Games.Register({
   ghost = { marks = true },
   -- The day's board, the same for the whole guild, against the clock
   daily = {
-    rules = { mode = "timed" },
+    rules = { mode = "timed", minutes = DAILY_MINUTES },
     score = function(state)
       return state.score
     end,

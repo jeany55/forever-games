@@ -374,25 +374,27 @@ return function(tests, loadEngine, helpers)
 
   function tests.RuneweaveIsPlayedAgainstTheClockOrForMoves()
     local _, definition, private = runeweave()
-    local timed = definition.newState(1, private.Random.New(4), { mode = "timed" })
+    local timed = definition.newState(1, private.Random.New(4), { mode = "timed", minutes = 15 })
     equal(nil, timed.moves, "no moves to count against the clock")
-    equal(90, timed.seconds)
+    equal(15 * 60, timed.seconds, "as long as the player chose")
     local list = definition.moves(timed, 1)
     equal("e", list[#list], "the time can be up")
     equal(true, (definition.validate(timed, 1, "e")))
-    -- A surge gives seconds, not moves, and no number of swaps ends it
+    -- A surge gives neither seconds nor moves, and no number of swaps ends it
     local own = private.Runeweave
     timed.ley = own.Need(1) - 1
     for _ = 1, 40 do
       definition.apply(timed, 1, definition.moves(timed, 1)[1], private.Random.New(1))
     end
     equal(false, timed.over, "swaps don't end a game against the clock")
-    assert(timed.seconds > 90, "surges add seconds: " .. timed.seconds)
+    assert(timed.level > 1, "it surged")
+    equal(15 * 60, timed.seconds, "and the time is still what was chosen")
     equal(nil, timed.moves)
     definition.apply(timed, 1, "e", private.Random.New(1))
     equal(true, timed.over, "the time is up")
     equal("runeweave_time", definition.result(timed).detail)
-    equal("timed", definition.record(timed)[1].key, "its best kept apart from the moves'")
+    equal("timed15", definition.record(timed)[1].key, "its best kept apart from the moves' and other lengths'")
+    equal(5 * 60, definition.newState(1, private.Random.New(4), { mode = "timed" }).seconds, "five minutes unless said")
 
     local counted = definition.newState(1, private.Random.New(4), { mode = "moves" })
     equal(20, counted.moves)
@@ -435,7 +437,7 @@ return function(tests, loadEngine, helpers)
     world.seed = 2
     local player = world:AddPlayer("Alice-Realm")
     local MainFrame = openWindow(player)
-    local match = assert(player.session:Invite({}, "runeweave"))
+    local match = assert(player.session:Invite({}, "runeweave", { options = { mode = "timed", minutes = 3 } }))
     MainFrame.Open(match.id)
     settle(40)
     equal(0, #match.log, "nothing said yet")
@@ -444,7 +446,7 @@ return function(tests, loadEngine, helpers)
     settle(80)
     equal(0, #match.log, "not while it is closed")
     MainFrame.Open(match.id)
-    settle(45)
+    settle(135)
     equal(0, #match.log, "the time closed doesn't count")
     Client.sounds = {}
     settle(7)
